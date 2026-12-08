@@ -112,6 +112,21 @@ What it holds today:
 - `user.js` sets `toolkit.legacyUserProfileCustomizations.stylesheets = true` (without it Zen ignores `userChrome.css`) and pins Website appearance to Light (`layout.css.prefers-color-scheme.content-override = 1`). Zen's window theme stays Dark; Automatic (`2`) would follow that window theme, not macOS.
 - `chrome/userChrome.css` stops fullscreen videos on X closing about half a second after they open. Zen gives pages the *Website appearance* color-scheme only outside DOM fullscreen; inside it they get Zen's own window theme. With Zen set to Dark and websites to Light, the page's `prefers-color-scheme` flips the moment fullscreen starts, X re-renders the whole page, the fullscreened `<video>` is removed, and fullscreen ends. The CSS pins pages to the Website appearance value in and out of fullscreen, with explicit `light`/`dark` values: Zen's own `env(-moz-content-preferred-color-scheme)` doesn't resolve from `userChrome.css` and left every page dark. Upstream: [zen-browser/desktop#10074](https://github.com/zen-browser/desktop/issues/10074). It looks like an AeroSpace problem (a native-fullscreen Space appears and is torn down) but isn't: it reproduces with `aerospace enable off`.
 
+### AeroSpace: Zoom meeting layout
+
+The Zoom `[[on-window-detected]]` callback in `aerospace.toml` runs `home/.config/aerospace/zoom-meeting.sh` for every new Zoom window. Once a `Zoom Meeting` window exists, the script:
+
+- minimizes Zoom's main `Zoom Workplace` window (`macos-native-minimize`), so only the call stays up;
+- opens Granola with `open -g` if its main window isn't open (Granola's floating `Nub` and popups are ignored);
+- moves Granola to the call's workspace (normally `z`), moves it right until it is the rightmost window there, and resizes it to `GRANOLA_WIDTH`.
+
+Things to know before changing it:
+
+- **`GRANOLA_WIDTH` is 504, not 500.** AeroSpace's `resize width` includes half of the 8pt inner gap, so 504 gives a 500pt window. 500pt is also as narrow as Granola goes; asking for 500 pushes the window 4pt into the right-hand gap.
+- **The layout runs once per meeting window.** Zoom opens more windows during a call (chat, the share toolbar), and each one runs the callback again. The script records the meeting's window id in `~/.local/state/computer/zoom-meeting-last-window` and does nothing more for that id, so those windows don't undo a resize made by hand. The one exception: if the window that ran the callback is the main Zoom window (Zoom shows it late when a meeting link starts Zoom), it is minimized.
+- **Commands pass `--window-id` every time** and the script unsets `AEROSPACE_WINDOW_ID`/`AEROSPACE_WORKSPACE`. AeroSpace sets those for callbacks, and a command without `--window-id` would act on the window that ran the callback.
+- Logs go to `~/.local/state/computer/zoom-meeting.log`. Runs are serialized with a lock directory next to it; a lock older than a minute is treated as left over from a killed run.
+
 ## workbench sync (mutagen)
 
 `computer mutagen` runs `scripts/mutagen-sync.sh`, which keeps `~/projects` in

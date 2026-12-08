@@ -118,7 +118,9 @@ run = 'move-node-to-workspace n'
 
 [[on-window-detected]]
 if.app-id = 'us.zoom.xos' # Zoom
-run = 'move-node-to-workspace z'
+# zoom-meeting.sh: once a call window is open, minimize the main Zoom window
+# and put Granola to the right of the call, 500pt wide.
+run = ['exec-and-forget $HOME/.config/aerospace/zoom-meeting.sh', 'move-node-to-workspace z']
 
 [[on-window-detected]]
 if.app-id = 'com.mitchellh.ghostty' # Ghostty
