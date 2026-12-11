@@ -201,6 +201,48 @@ dotfiles_configure_plannotator() {
   fi
 }
 
+# Installs the Chrome Web Store extensions listed in `chrome-extensions`, using
+# Chrome's per-user "External Extensions" folder: one <id>.json per extension.
+#
+# Chrome reads that folder only when it starts, and it does not enable a new
+# extension on its own: it shows a dialog that asks the user to enable it. If
+# the user removes the extension in Chrome, Chrome blocklists it and ignores
+# the file from then on, so a later run of this function does not bring it
+# back. macOS only (Windows uses the registry for the same thing).
+#
+# A failed write warns instead of stopping the install. Chrome's profile folder
+# can be off limits to a sandboxed shell, such as an agent's, even when the rest
+# of the install works there.
+dotfiles_install_chrome_extensions() {
+  [[ "$(uname)" == "Darwin" ]] || return 0
+
+  local list="${DOTFILES_REPO_ROOT}/chrome-extensions"
+  [[ -f "${list}" ]] || return 0
+
+  local dir="${HOME}/Library/Application Support/Google/Chrome/External Extensions"
+  local json='{ "external_update_url": "https://clients2.google.com/service/update2/crx" }'
+
+  local line id file
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    id="${line%%#*}"
+    id="${id//[[:space:]]/}"
+    [[ -n "${id}" ]] || continue
+    if [[ ! "${id}" =~ ^[a-p]{32}$ ]]; then
+      warn "Skipping '${id}' in chrome-extensions: not a Chrome extension ID."
+      continue
+    fi
+
+    file="${dir}/${id}.json"
+    [[ "$(cat "${file}" 2>/dev/null)" == "${json}" ]] && continue
+
+    if mkdir -p "${dir}" 2>/dev/null && printf '%s\n' "${json}" >"${file}" 2>/dev/null; then
+      log "  Chrome extension ${id}: added. Restart Chrome and enable it in the dialog."
+    else
+      warn "Could not write ${file}. Run 'computer install' from your own terminal to add it."
+    fi
+  done <"${list}"
+}
+
 dotfiles_link_skills_into() {
   local skills_dir="$1"
   local dest="$2"

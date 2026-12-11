@@ -27,6 +27,7 @@ This is a dotfiles/configuration repository managed with [GNU Stow](https://www.
 ├── bun-packages                  # bun global packages (one per line)
 ├── gh-extensions                 # gh extensions (one per line)
 ├── curl-packages                 # curl | bash installers, "<url> [args...]" per line
+├── chrome-extensions             # Chrome Web Store extension IDs (one per line) — see "Chrome extensions" below
 └── home/
     ├── .config/                  # stowed with --target=~/.config — mirrors it directly
     │   ├── .stow-local-ignore    # stow's ignore list — see note below
@@ -96,11 +97,21 @@ To resync with a newer upstream, copy `apps/skills/core/*` from the release tag 
 
 - **Skill:** `home/.config/agents/skills/playwriter/SKILL.md`. It is a byte-identical copy of upstream's `skills/playwriter/SKILL.md` in [remorses/playwriter](https://github.com/remorses/playwriter), taken at commit `b7ee082`. It is a short stub that tells the agent to run `playwriter skill` for the full docs, so the skill does not work without the CLI. Upstream's install command, `npx -y skills add https://playwriter.dev -g -y`, is not used. Like plannotator's extras, a global `skills add` writes into `~/.agents/skills`, which symlinks back into this repo. To resync, copy that file from upstream over this one and commit to `kylemcd/skills`.
 - **CLI:** `playwriter` in `bun-packages`. Upstream documents `npm i -g playwriter`. Installing it with `bun install -g` works too: the binary runs under the asdf `node`.
-- **Chrome extension:** a manual step. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe), then click its icon on each tab that agents may control. Agents can control only tabs where the icon was clicked, and the icon turns green on those tabs. `playwriter browser start` starts a separate Chrome for Testing that already has the extension loaded.
+- **Chrome extension:** ID `jfeammnjpkecdekppnclgkkffahnhfhe` in `chrome-extensions` (see [Chrome extensions](#chrome-extensions-chrome-extensions)). Chrome asks to enable it the next time it starts. Once it is enabled, agents open their own tabs with `context.newPage()` and control them without any click from the user. The extension icon is only for sharing a tab the user already has open: agents can see only those tabs and their own, and the icon turns green on a shared tab. `playwriter browser start` starts a separate Chrome for Testing that already has the extension loaded.
 
 **No MCP server is configured, on purpose.** Upstream says the CLI with the skill is the recommended setup, and the MCP server (`npx -y playwriter@latest`) is for clients that cannot load skills. Claude Code and Codex can both load skills.
 
 The CLI sends anonymous usage stats unless `PLAYWRITER_TELEMETRY=0` or `DO_NOT_TRACK=1` is set.
+
+### Chrome extensions (`chrome-extensions`)
+
+`dotfiles_install_chrome_extensions()` in `scripts/dotfiles.sh` is called by `install.sh`, so `computer install` and `computer pull` both run it. For each Chrome Web Store ID in `chrome-extensions`, it writes `<id>.json` into `~/Library/Application Support/Google/Chrome/External Extensions/`. That is Chrome's own per-user mechanism for preinstalling extensions on macOS. [Chrome's docs](https://developer.chrome.com/docs/extensions/how-to/distribute/install-extensions) describe it.
+
+- **Chrome reads the folder only when it starts.** After a new ID is added, quit Chrome fully (Cmd+Q) and open it again.
+- **Chrome does not enable the extension silently.** It shows a dialog that asks the user to enable it. That approval is the user's; an agent must not click it.
+- **Removing a line does not uninstall the extension.** Remove the extension in Chrome. Chrome then blocklists it and ignores the file from then on.
+- **Only Web Store IDs work.** On macOS, Chrome refuses external installs that do not come from the Web Store.
+- **An agent's shell may not be able to write there.** Run from Claude Code's shell, the write failed with "Operation not permitted" on Chrome's profile folder. The function warns and the install goes on. Run `computer install` from your own terminal to write the file.
 
 **The per-skill links also have a live watcher, not just a per-stow sync** — unlike `~/.agents` (a whole-directory symlink, live the moment a file exists on disk), the per-skill links for Claude and Codex only update when `dotfiles_link_skill_compat()` actually runs. `dotfiles_install_skill_watcher()` (also in `scripts/dotfiles.sh`, called right after it in `dotfiles_stow()`) registers a per-user launchd agent — `~/Library/LaunchAgents/dev.kylemcd.computer.skill-sync.plist`, `WatchPaths` on `home/.config/agents/skills` — that reruns the linking function the moment a skill is added, removed, or renamed there, with no `computer stow`/`pull` needed. Verified end-to-end: a new skill dir shows up under `~/.codex/skills/` in about a second, no command run. macOS only (no-op on Linux); logs to `~/.local/state/computer/skill-sync.log`. Re-registering (every `dotfiles_stow()` run) unloads and reloads it, so editing the plist logic here and re-running `computer stow` is enough to pick up changes — no manual `launchctl` needed. To inspect or remove it by hand: `launchctl list | grep skill-sync`, `launchctl unload ~/Library/LaunchAgents/dev.kylemcd.computer.skill-sync.plist`.
 

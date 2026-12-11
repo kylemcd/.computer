@@ -65,6 +65,10 @@ else
   warn "gh not found, skipping gh extensions."
 fi
 
+# Chrome extensions: Chrome asks to enable each new one at its next start.
+log "Installing Chrome extensions..."
+dotfiles_install_chrome_extensions
+
 # Install curl packages
 log "Installing curl packages..."
 while IFS= read -r line || [[ -n "$line" ]]; do

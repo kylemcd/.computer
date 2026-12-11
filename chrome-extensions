@@ -1,0 +1,7 @@
+# Chrome extensions, one Chrome Web Store extension ID per line.
+# Installed by dotfiles_install_chrome_extensions() in scripts/dotfiles.sh.
+# Chrome picks each one up the next time it starts and asks you to enable it.
+# Removing a line here does not uninstall the extension; remove it in Chrome.
+
+# Playwriter: lets agents drive Chrome tabs (https://playwriter.dev)
+jfeammnjpkecdekppnclgkkffahnhfhe
