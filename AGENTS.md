@@ -90,6 +90,18 @@ The tradeoff is real and deliberate: Claude Code gives up the auto-run/`allowed-
 
 To resync with a newer upstream, copy `apps/skills/core/*` from the release tag over `home/.config/agents/skills/plannotator*` and commit to `kylemcd/skills`.
 
+### Playwriter (browser control through the user's own Chrome)
+
+[Playwriter](https://playwriter.dev) lets agents drive tabs in the real Chrome with Playwright snippets. It has three parts, and each one lives in a different place:
+
+- **Skill:** `home/.config/agents/skills/playwriter/SKILL.md`. It is a byte-identical copy of upstream's `skills/playwriter/SKILL.md` in [remorses/playwriter](https://github.com/remorses/playwriter), taken at commit `b7ee082`. It is a short stub that tells the agent to run `playwriter skill` for the full docs, so the skill does not work without the CLI. Upstream's install command, `npx -y skills add https://playwriter.dev -g -y`, is not used. Like plannotator's extras, a global `skills add` writes into `~/.agents/skills`, which symlinks back into this repo. To resync, copy that file from upstream over this one and commit to `kylemcd/skills`.
+- **CLI:** `playwriter` in `bun-packages`. Upstream documents `npm i -g playwriter`. Installing it with `bun install -g` works too: the binary runs under the asdf `node`.
+- **Chrome extension:** a manual step. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe), then click its icon on each tab that agents may control. Agents can control only tabs where the icon was clicked, and the icon turns green on those tabs. `playwriter browser start` starts a separate Chrome for Testing that already has the extension loaded.
+
+**No MCP server is configured, on purpose.** Upstream says the CLI with the skill is the recommended setup, and the MCP server (`npx -y playwriter@latest`) is for clients that cannot load skills. Claude Code and Codex can both load skills.
+
+The CLI sends anonymous usage stats unless `PLAYWRITER_TELEMETRY=0` or `DO_NOT_TRACK=1` is set.
+
 **The per-skill links also have a live watcher, not just a per-stow sync** — unlike `~/.agents` (a whole-directory symlink, live the moment a file exists on disk), the per-skill links for Claude and Codex only update when `dotfiles_link_skill_compat()` actually runs. `dotfiles_install_skill_watcher()` (also in `scripts/dotfiles.sh`, called right after it in `dotfiles_stow()`) registers a per-user launchd agent — `~/Library/LaunchAgents/dev.kylemcd.computer.skill-sync.plist`, `WatchPaths` on `home/.config/agents/skills` — that reruns the linking function the moment a skill is added, removed, or renamed there, with no `computer stow`/`pull` needed. Verified end-to-end: a new skill dir shows up under `~/.codex/skills/` in about a second, no command run. macOS only (no-op on Linux); logs to `~/.local/state/computer/skill-sync.log`. Re-registering (every `dotfiles_stow()` run) unloads and reloads it, so editing the plist logic here and re-running `computer stow` is enough to pick up changes — no manual `launchctl` needed. To inspect or remove it by hand: `launchctl list | grep skill-sync`, `launchctl unload ~/Library/LaunchAgents/dev.kylemcd.computer.skill-sync.plist`.
 
 Also worth knowing: Codex separately has `/Users/kyle/Code/skills` registered as a project in `~/.codex/config.toml` — a fully independent manual clone of the same `kylemcd/skills.git` remote, unrelated to this repo's submodule and *not* touched by `dotfiles_link_skill_compat()` or the watcher. It needs its own occasional `git pull` and won't update just because the submodule here does.
@@ -244,6 +256,7 @@ Agent skills live in `home/.config/agents/skills/` and are stowed to `~/.config/
 - **write-pr-description** — compose PR description content based on repo template and diff
 - **worktree** — create/manage git worktrees with per-project copy/symlink/hook config from `~/.agent/memory/worktree-projects.json`
 - **auto-build** — end-to-end autonomous implementation: Linear ticket → worktree → code → self-review → PR → babysit CI/comments
+- **playwriter** — control the user's own Chrome through the Playwriter extension and `playwriter` CLI (vendored from upstream; see [Playwriter](#playwriter-browser-control-through-the-users-own-chrome))
 
 ## Agent Memory
 
