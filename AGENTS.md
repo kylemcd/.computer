@@ -135,6 +135,12 @@ What it holds today:
 - `user.js` sets `toolkit.legacyUserProfileCustomizations.stylesheets = true` (without it Zen ignores `userChrome.css`) and pins Website appearance to Light (`layout.css.prefers-color-scheme.content-override = 1`). Zen's window theme stays Dark; Automatic (`2`) would follow that window theme, not macOS.
 - `chrome/userChrome.css` stops fullscreen videos on X closing about half a second after they open. Zen gives pages the *Website appearance* color-scheme only outside DOM fullscreen; inside it they get Zen's own window theme. With Zen set to Dark and websites to Light, the page's `prefers-color-scheme` flips the moment fullscreen starts, X re-renders the whole page, the fullscreened `<video>` is removed, and fullscreen ends. The CSS pins pages to the Website appearance value in and out of fullscreen, with explicit `light`/`dark` values: Zen's own `env(-moz-content-preferred-color-scheme)` doesn't resolve from `userChrome.css` and left every page dark. Upstream: [zen-browser/desktop#10074](https://github.com/zen-browser/desktop/issues/10074). It looks like an AeroSpace problem (a native-fullscreen Space appears and is torn down) but isn't: it reproduces with `aerospace enable off`.
 
+### AeroSpace: config version and workspaces
+
+`aerospace.toml` sets `config-version = 2`. Without it AeroSpace falls back to version 1 and prints a deprecation warning on every reload (`aerospace reload-config --dry-run --warnings-as-errors` exits 2).
+
+Version 2 no longer infers `persistent-workspaces` from the bindings; it defaults to `[]`, and empty workspaces then disappear. The config lists them explicitly instead, the same 26 that version 1 inferred. **When you add or remove an `alt-<key>` workspace binding, update `persistent-workspaces` too.**
+
 ### AeroSpace: Zoom meeting layout
 
 The Zoom `[[on-window-detected]]` callback in `aerospace.toml` runs `home/.config/aerospace/zoom-meeting.sh` for every new Zoom window. Once a `Zoom Meeting` window exists, the script:

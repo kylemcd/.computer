@@ -1,4 +1,16 @@
+# See https://nikitabobko.github.io/AeroSpace/guide#config-version
+config-version = 2
+
 start-at-login = true
+
+# Workspaces that stay alive even when empty. Under config-version 1 AeroSpace
+# inferred this list from the bindings below; version 2 defaults it to [], so
+# it's spelled out here. Keep it in step with the alt-<key> workspace bindings.
+persistent-workspaces = [
+    '1', '2', '3', '4', '5', '6', '7', '8', '9',
+    'c', 's', 'g', 'l', 'b', 'p', 'n', 'z', 't',
+    'e', 'a', 'm', 'f', 'w', 'r', 'j', 'o',
+]
 
 exec-on-workspace-change = ['/bin/bash', '-c', '$HOME/.config/aerospace/workspace-autolaunch.sh']
 
