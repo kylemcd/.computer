@@ -381,27 +381,6 @@ PLIST
   fi
 }
 
-# Temporary cleanup. A Discord launch watcher (a launchd agent that reopened
-# Discord so AeroSpace could manage it) was installed from here for a few hours
-# on 2026-12-16 and then removed. This stops it and deletes its plist, binary
-# and log on any Mac that ran `computer pull` meanwhile; it does nothing where
-# it was never installed. Delete this function and its call in dotfiles_stow()
-# once every Mac has pulled.
-dotfiles_uninstall_discord_watcher() {
-  [[ "$(uname)" == "Darwin" ]] || return 0
-
-  local label="dev.kylemcd.computer.discord-direct-launch"
-  local plist="${HOME}/Library/LaunchAgents/${label}.plist"
-  local state_dir="${HOME}/.local/state/computer"
-
-  if [[ -f "${plist}" ]]; then
-    launchctl unload -w "${plist}" >/dev/null 2>&1 || true
-    log "  stopped launchd agent ${label}"
-  fi
-  rm -f "${plist}" "${state_dir}/bin/discord-direct-launch" "${state_dir}/discord-direct-launch.log"
-  rmdir "${state_dir}/bin" 2>/dev/null || true
-}
-
 # Zen (like Firefox) only reads user.js and chrome/userChrome.css from inside
 # a profile directory, ~/Library/Application Support/zen/Profiles/<id>/. That
 # can't be redirected to ~/.config, and <id> differs per machine, so
@@ -514,8 +493,6 @@ dotfiles_stow() {
   log "Linking agent skills into other tools..."
   dotfiles_link_skill_compat
   dotfiles_install_skill_watcher
-
-  dotfiles_uninstall_discord_watcher
 
   return "${stow_failed}"
 }
