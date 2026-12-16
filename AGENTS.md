@@ -153,7 +153,10 @@ Opening the real bundle directly (`open "$HOME/Library/Application Support/disco
 - **Install:** `dotfiles_install_discord_watcher()` in `scripts/dotfiles.sh`, called from `dotfiles_stow()`. It builds the binary with `swiftc` into `~/.local/state/computer/bin/` when the source is newer, writes `~/Library/LaunchAgents/dev.kylemcd.computer.discord-direct-launch.plist` (`KeepAlive`), and reloads it. It skips machines without `/Applications/Discord.app`, and warns without `swiftc`.
 - **Logs:** `~/.local/state/computer/discord-direct-launch.log`, one line per fix.
 
-To check a running Discord, compare `aerospace list-apps | grep -i discord` (empty means unmanaged) with `pgrep -fl 'Discord.app/Contents/MacOS/Discord$'`. If Discord ever ships a launcher that keeps the pid, delete the agent: `launchctl unload` the plist, remove it and the binary, and drop the function.
+To check a running Discord, compare `aerospace list-apps | grep -i discord` (empty means unmanaged) with `pgrep -fl 'Discord.app/Contents/MacOS/Discord$'`. **Removing it** (for example once Discord's launcher keeps the pid): `dotfiles_uninstall_discord_watcher()` stops the agent and deletes its plist, binary and log on one Mac. Deleting the code alone would leave the agent running on every Mac that has it, so retire it in two steps:
+
+1. In `dotfiles_stow()`, call `dotfiles_uninstall_discord_watcher` in place of `dotfiles_install_discord_watcher`, and push. Every Mac cleans itself up on its next `computer pull`.
+2. Once they all have, delete both functions, their call, `home/.config/aerospace/discord-direct-launch.swift`, and this section.
 
 ### AeroSpace: Zoom meeting layout
 

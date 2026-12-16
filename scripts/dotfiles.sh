@@ -447,6 +447,25 @@ PLIST
   fi
 }
 
+# Undoes dotfiles_install_discord_watcher on this machine: stops the agent and
+# deletes its plist, binary and log. To retire the watcher everywhere, call
+# this in place of the install in dotfiles_stow(), let every Mac run
+# `computer pull` once, then delete both functions and the Swift source.
+dotfiles_uninstall_discord_watcher() {
+  [[ "$(uname)" == "Darwin" ]] || return 0
+
+  local label="dev.kylemcd.computer.discord-direct-launch"
+  local plist="${HOME}/Library/LaunchAgents/${label}.plist"
+  local state_dir="${HOME}/.local/state/computer"
+
+  if [[ -f "${plist}" ]]; then
+    launchctl unload -w "${plist}" >/dev/null 2>&1 || true
+    log "  stopped launchd agent ${label}"
+  fi
+  rm -f "${plist}" "${state_dir}/bin/discord-direct-launch" "${state_dir}/discord-direct-launch.log"
+  rmdir "${state_dir}/bin" 2>/dev/null || true
+}
+
 # Zen (like Firefox) only reads user.js and chrome/userChrome.css from inside
 # a profile directory, ~/Library/Application Support/zen/Profiles/<id>/. That
 # can't be redirected to ~/.config, and <id> differs per machine, so
