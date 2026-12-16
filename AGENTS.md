@@ -16,7 +16,7 @@ This is a dotfiles/configuration repository managed with [GNU Stow](https://www.
 │   ├── install.sh                # submodules + brew bundle + stow + package extras + OS settings
 │   ├── pull.sh                   # git pull, then install.sh (which updates submodules)
 │   ├── homebrew.sh               # select the platform's Homebrew before shell config is loaded
-│   ├── dotfiles.sh               # shared helpers: stow, Zen profile stow, submodule update, skill linking, Discord launch watcher (sourced, never run)
+│   ├── dotfiles.sh               # shared helpers: stow, Zen profile stow, submodule update, skill linking (sourced, never run)
 │   ├── stow.sh                   # stow dotfiles only (no package install)
 │   ├── linux-stow.sh             # Linux-focused stow (skips oh-my-zsh bootstrap)
 │   ├── os.sh                     # macOS defaults + login items (idempotent)
@@ -140,27 +140,6 @@ What it holds today:
 `aerospace.toml` sets `config-version = 2`. Without it AeroSpace falls back to version 1 and prints a deprecation warning on every reload (`aerospace reload-config --dry-run --warnings-as-errors` exits 2).
 
 Version 2 no longer infers `persistent-workspaces` from the bindings; it defaults to `[]`, and empty workspaces then disappear. The config lists them explicitly instead, the same 26 that version 1 inferred. **When you add or remove an `alt-<key>` workspace binding, update `persistent-workspaces` too.**
-
-### AeroSpace: Discord and its launcher
-
-Discord has no workspace rule on purpose. It is meant to be an ordinary managed window that goes wherever it is moved.
-
-**AeroSpace cannot manage Discord when it starts through `/Applications/Discord.app`.** Since Discord 0.0.427 that bundle is a 17 MB launcher with the same bundle id (`com.hnc.Discord`). It starts the real app from `~/Library/Application Support/discord/app-<version>/Discord.app`, and after that handoff macOS reports the app's pid as `-1` (`NSRunningApplication.processIdentifier`; `lsappinfo` shows no `pid =` line). AeroSpace reaches each app through its pid, so it never sees Discord: `aerospace list-apps` leaves it out, and its window stays on screen on every workspace. This happened both for a Raycast launch and for `open -a Discord`.
-
-Opening the real bundle directly (`open "$HOME/Library/Application Support/discord/app-0.0.427/Discord.app"`) gives a real pid. A launchd agent does that automatically:
-
-- **Source:** `home/.config/aerospace/discord-direct-launch.swift`. It listens for app launches, and when Discord comes up without a pid it sends the real app `SIGTERM` and opens the same bundle directly. That is one restart about a second after Discord opens, whichever way it was opened (Raycast, the Dock, login). It never runs on a workspace switch. It uses a signal, not an Apple Event, so it needs no Automation permission. Its guards, each found by testing:
-  - **It does nothing while any Discord has a real pid.** Opening the launcher while Discord already runs (`NSWorkspace.launchApplication("Discord.app")`, which the Stream Deck Discord plugin uses) adds a second, pid-less record next to the working one. An earlier version restarted the working Discord when that happened.
-  - **It never stops a Discord process older than 2 minutes**, so a call in progress is never cut off.
-  - **Discord restarts itself through the launcher to apply an update**, sometimes a second after a reopen. The agent waits 5 seconds after its own reopen, then fixes that restart too. An earlier one-minute cooldown left the updated Discord unmanaged.
-  - **At most 3 reopens in 5 minutes**, so a reopen that keeps ending with no pid cannot loop.
-- **Install:** `dotfiles_install_discord_watcher()` in `scripts/dotfiles.sh`, called from `dotfiles_stow()`. It builds the binary with `swiftc` into `~/.local/state/computer/bin/` when the source is newer, writes `~/Library/LaunchAgents/dev.kylemcd.computer.discord-direct-launch.plist` (`KeepAlive`), and reloads it. It skips machines without `/Applications/Discord.app`, and warns without `swiftc`.
-- **Logs:** `~/.local/state/computer/discord-direct-launch.log`, one line per fix.
-
-To check a running Discord, compare `aerospace list-apps | grep -i discord` (empty means unmanaged) with `pgrep -fl 'Discord.app/Contents/MacOS/Discord$'`. **Removing it** (for example once Discord's launcher keeps the pid): `dotfiles_uninstall_discord_watcher()` stops the agent and deletes its plist, binary and log on one Mac. Deleting the code alone would leave the agent running on every Mac that has it, so retire it in two steps:
-
-1. In `dotfiles_stow()`, call `dotfiles_uninstall_discord_watcher` in place of `dotfiles_install_discord_watcher`, and push. Every Mac cleans itself up on its next `computer pull`.
-2. Once they all have, delete both functions, their call, `home/.config/aerospace/discord-direct-launch.swift`, and this section.
 
 ### AeroSpace: Zoom meeting layout
 

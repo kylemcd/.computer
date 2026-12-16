@@ -381,76 +381,12 @@ PLIST
   fi
 }
 
-# Registers a per-user launchd agent that keeps Discord visible to AeroSpace.
-# /Applications/Discord.app is only a launcher, and a Discord started through
-# it has a pid of -1 in macOS's running-app list, so AeroSpace never sees it.
-# The agent (home/.config/aerospace/discord-direct-launch.swift) waits for an
-# app launch and, when Discord comes up without a pid, reopens the real app
-# directly: one restart per launch, never later. See AGENTS.md, "AeroSpace:
-# Discord and its launcher".
-#
-# The agent is rebuilt with swiftc only when its source is newer than the
-# binary. macOS only; a no-op without Discord, and a warning without swiftc.
-dotfiles_install_discord_watcher() {
-  [[ "$(uname)" == "Darwin" ]] || return 0
-  [[ -d /Applications/Discord.app ]] || return 0
-  command -v launchctl >/dev/null 2>&1 || return 0
-  if ! command -v swiftc >/dev/null 2>&1; then
-    warn "swiftc not found (Xcode Command Line Tools) — skipping the Discord launch watcher"
-    return 0
-  fi
-
-  local label="dev.kylemcd.computer.discord-direct-launch"
-  local plist="${HOME}/Library/LaunchAgents/${label}.plist"
-  local state_dir="${HOME}/.local/state/computer"
-  local source="${DOTFILES_REPO_ROOT}/home/.config/aerospace/discord-direct-launch.swift"
-  local binary="${state_dir}/bin/discord-direct-launch"
-  mkdir -p "${HOME}/Library/LaunchAgents" "${state_dir}/bin"
-
-  if [[ ! -x "${binary}" || "${source}" -nt "${binary}" ]]; then
-    local output
-    if ! output="$(swiftc -O -o "${binary}" "${source}" 2>&1)"; then
-      warn "Failed to build the Discord launch watcher:"
-      printf '%s\n' "${output}" >&2
-      return 0
-    fi
-  fi
-
-  cat > "${plist}" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>${label}</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>${binary}</string>
-  </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-  <key>StandardOutPath</key>
-  <string>${state_dir}/discord-direct-launch.log</string>
-  <key>StandardErrorPath</key>
-  <string>${state_dir}/discord-direct-launch.log</string>
-</dict>
-</plist>
-PLIST
-
-  launchctl unload "${plist}" >/dev/null 2>&1 || true
-  if launchctl load -w "${plist}" >/dev/null 2>&1; then
-    log "  Discord launches are reopened directly for AeroSpace (launchd: ${label})"
-  else
-    warn "Failed to load launchd agent ${label} — Discord may stay invisible to AeroSpace"
-  fi
-}
-
-# Undoes dotfiles_install_discord_watcher on this machine: stops the agent and
-# deletes its plist, binary and log. To retire the watcher everywhere, call
-# this in place of the install in dotfiles_stow(), let every Mac run
-# `computer pull` once, then delete both functions and the Swift source.
+# Temporary cleanup. A Discord launch watcher (a launchd agent that reopened
+# Discord so AeroSpace could manage it) was installed from here for a few hours
+# on 2026-12-16 and then removed. This stops it and deletes its plist, binary
+# and log on any Mac that ran `computer pull` meanwhile; it does nothing where
+# it was never installed. Delete this function and its call in dotfiles_stow()
+# once every Mac has pulled.
 dotfiles_uninstall_discord_watcher() {
   [[ "$(uname)" == "Darwin" ]] || return 0
 
@@ -579,8 +515,7 @@ dotfiles_stow() {
   dotfiles_link_skill_compat
   dotfiles_install_skill_watcher
 
-  log "Installing the Discord launch watcher for AeroSpace..."
-  dotfiles_install_discord_watcher
+  dotfiles_uninstall_discord_watcher
 
   return "${stow_failed}"
 }
