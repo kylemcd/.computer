@@ -16,7 +16,7 @@ This is a dotfiles/configuration repository managed with [GNU Stow](https://www.
 │   ├── install.sh                # submodules + brew bundle + stow + package extras + OS settings
 │   ├── pull.sh                   # git pull, then install.sh (which updates submodules)
 │   ├── homebrew.sh               # select the platform's Homebrew before shell config is loaded
-│   ├── dotfiles.sh               # shared helpers: stow, Zen profile stow, submodule update, skill linking (sourced, never run)
+│   ├── dotfiles.sh               # shared helpers: stow, Zen profile stow, submodule update, skill linking, Discord launch watcher (sourced, never run)
 │   ├── stow.sh                   # stow dotfiles only (no package install)
 │   ├── linux-stow.sh             # Linux-focused stow (skips oh-my-zsh bootstrap)
 │   ├── os.sh                     # macOS defaults + login items (idempotent)
@@ -147,7 +147,13 @@ Discord has no workspace rule on purpose. It is meant to be an ordinary managed 
 
 **AeroSpace cannot manage Discord when it starts through `/Applications/Discord.app`.** Since Discord 0.0.427 that bundle is a 17 MB launcher with the same bundle id (`com.hnc.Discord`). It starts the real app from `~/Library/Application Support/discord/app-<version>/Discord.app`, and after that handoff macOS reports the app's pid as `-1` (`NSRunningApplication.processIdentifier`; `lsappinfo` shows no `pid =` line). AeroSpace reaches each app through its pid, so it never sees Discord: `aerospace list-apps` leaves it out, and its window stays on screen on every workspace. This happened both for a Raycast launch and for `open -a Discord`.
 
-Opening the real bundle directly (`open "$HOME/Library/Application Support/discord/app-0.0.427/Discord.app"`) gives a real pid, and the rule then works. To check a running Discord, compare `aerospace list-apps | grep -i discord` (empty means unmanaged) with `pgrep -fl 'Discord.app/Contents/MacOS/Discord$'`.
+Opening the real bundle directly (`open "$HOME/Library/Application Support/discord/app-0.0.427/Discord.app"`) gives a real pid. A launchd agent does that automatically:
+
+- **Source:** `home/.config/aerospace/discord-direct-launch.swift`. It listens for app launches, and when Discord comes up without a pid it sends the real app `SIGTERM` and opens the same bundle directly. That is one restart about a second after Discord opens, whichever way it was opened (Raycast, the Dock, login, a self-update). It never runs on a workspace switch, and it ignores a Discord that has a real pid or that opened more than 2 minutes ago, so a call in progress is never cut off. It uses a signal, not an Apple Event, so it needs no Automation permission.
+- **Install:** `dotfiles_install_discord_watcher()` in `scripts/dotfiles.sh`, called from `dotfiles_stow()`. It builds the binary with `swiftc` into `~/.local/state/computer/bin/` when the source is newer, writes `~/Library/LaunchAgents/dev.kylemcd.computer.discord-direct-launch.plist` (`KeepAlive`), and reloads it. It skips machines without `/Applications/Discord.app`, and warns without `swiftc`.
+- **Logs:** `~/.local/state/computer/discord-direct-launch.log`, one line per fix.
+
+To check a running Discord, compare `aerospace list-apps | grep -i discord` (empty means unmanaged) with `pgrep -fl 'Discord.app/Contents/MacOS/Discord$'`. If Discord ever ships a launcher that keeps the pid, delete the agent: `launchctl unload` the plist, remove it and the binary, and drop the function.
 
 ### AeroSpace: Zoom meeting layout
 
