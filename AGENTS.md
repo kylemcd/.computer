@@ -149,7 +149,11 @@ Discord has no workspace rule on purpose. It is meant to be an ordinary managed 
 
 Opening the real bundle directly (`open "$HOME/Library/Application Support/discord/app-0.0.427/Discord.app"`) gives a real pid. A launchd agent does that automatically:
 
-- **Source:** `home/.config/aerospace/discord-direct-launch.swift`. It listens for app launches, and when Discord comes up without a pid it sends the real app `SIGTERM` and opens the same bundle directly. That is one restart about a second after Discord opens, whichever way it was opened (Raycast, the Dock, login, a self-update). It never runs on a workspace switch, and it ignores a Discord that has a real pid or that opened more than 2 minutes ago, so a call in progress is never cut off. It uses a signal, not an Apple Event, so it needs no Automation permission.
+- **Source:** `home/.config/aerospace/discord-direct-launch.swift`. It listens for app launches, and when Discord comes up without a pid it sends the real app `SIGTERM` and opens the same bundle directly. That is one restart about a second after Discord opens, whichever way it was opened (Raycast, the Dock, login). It never runs on a workspace switch. It uses a signal, not an Apple Event, so it needs no Automation permission. Its guards, each found by testing:
+  - **It does nothing while any Discord has a real pid.** Opening the launcher while Discord already runs (`NSWorkspace.launchApplication("Discord.app")`, which the Stream Deck Discord plugin uses) adds a second, pid-less record next to the working one. An earlier version restarted the working Discord when that happened.
+  - **It never stops a Discord process older than 2 minutes**, so a call in progress is never cut off.
+  - **Discord restarts itself through the launcher to apply an update**, sometimes a second after a reopen. The agent waits 5 seconds after its own reopen, then fixes that restart too. An earlier one-minute cooldown left the updated Discord unmanaged.
+  - **At most 3 reopens in 5 minutes**, so a reopen that keeps ending with no pid cannot loop.
 - **Install:** `dotfiles_install_discord_watcher()` in `scripts/dotfiles.sh`, called from `dotfiles_stow()`. It builds the binary with `swiftc` into `~/.local/state/computer/bin/` when the source is newer, writes `~/Library/LaunchAgents/dev.kylemcd.computer.discord-direct-launch.plist` (`KeepAlive`), and reloads it. It skips machines without `/Applications/Discord.app`, and warns without `swiftc`.
 - **Logs:** `~/.local/state/computer/discord-direct-launch.log`, one line per fix.
 

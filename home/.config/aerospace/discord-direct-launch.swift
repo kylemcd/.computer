@@ -9,8 +9,12 @@
 //
 // This agent waits for an app launch. When Discord comes up without a pid, it
 // stops the real app and opens that same bundle directly, which gives it a
-// real pid. That is one restart per launch, a few seconds after Discord opens.
-// A Discord that has a real pid is never touched.
+// real pid. That is one restart per launch, a second or two after Discord
+// opens. It never stops a Discord process older than two minutes, and does
+// nothing while some Discord already has a real pid: opening the launcher
+// again (the Dock, a Stream Deck button) adds a pid-less record next to it.
+// Discord restarting itself through the launcher to apply an update is fixed
+// the same way. At most three reopens in five minutes, so it cannot loop.
 //
 // Built and run by dotfiles_install_discord_watcher() in scripts/dotfiles.sh.
 
@@ -19,11 +23,21 @@ import Darwin
 
 let discordID = "com.hnc.Discord"
 
-/// Only a launch this recent is fixed. A Discord that has been open for a
-/// while may be in a call, so the agent leaves it alone.
-let maxLaunchAge: TimeInterval = 120
+/// The agent never stops a Discord process older than this. One that has
+/// been open for a while may be in a call.
+let maxProcessAge: TimeInterval = 120
 
-var lastFix = Date.distantPast
+/// After a reopen, give the new Discord this long to register before acting
+/// on any pid-less record again.
+let settleTime: TimeInterval = 5
+
+/// At most this many reopens in `fixWindow`, in case a reopen keeps ending
+/// with no pid.
+let maxFixes = 3
+let fixWindow: TimeInterval = 300
+
+var recentFixes: [Date] = []
+var settleUntil = Date.distantPast
 
 func log(_ message: String) {
   print("\(ISO8601DateFormatter().string(from: Date())) \(message)")
@@ -51,28 +65,50 @@ func pids(runningExecutable path: String) -> [pid_t] {
   }
 }
 
-func reopenDirectly(_ app: NSRunningApplication) {
-  guard let bundle = app.bundleURL else { return }
-  if let launched = app.launchDate, Date().timeIntervalSince(launched) > maxLaunchAge {
-    log("Discord has no pid, but it opened \(Int(Date().timeIntervalSince(launched)))s ago; leaving it")
-    return
+/// When the process started, or nil if it can't be read.
+func startTime(of pid: pid_t) -> Date? {
+  var info = proc_bsdinfo()
+  let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+  guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+  return Date(timeIntervalSince1970: TimeInterval(info.pbi_start_tvsec) + TimeInterval(info.pbi_start_tvusec) / 1_000_000)
+}
+
+enum Outcome { case done, retry }
+
+func reopenDirectly(_ app: NSRunningApplication) -> Outcome {
+  guard let bundle = app.bundleURL else { return .done }
+  // A Discord this agent just opened may not be listed yet.
+  if Date() < settleUntil { return .retry }
+  // Opening the launcher while Discord already runs (the Dock, a Stream Deck
+  // button, NSWorkspace.launchApplication) adds a second, pid-less record
+  // next to the Discord that works. That Discord must not be touched.
+  if let working = NSRunningApplication.runningApplications(withBundleIdentifier: discordID)
+    .first(where: { $0.processIdentifier > 0 }) {
+    log("A pid-less Discord record appeared, but Discord already runs with pid \(working.processIdentifier); leaving it")
+    return .done
   }
-  // A reopen that still ends with no pid must not turn into a restart loop.
-  guard Date().timeIntervalSince(lastFix) > 60 else {
-    log("Discord has no pid again within a minute of a reopen; leaving it")
-    return
+  recentFixes = recentFixes.filter { Date().timeIntervalSince($0) < fixWindow }
+  guard recentFixes.count < maxFixes else {
+    log("Discord has no pid, but it was already reopened \(maxFixes) times in \(Int(fixWindow))s; leaving it")
+    return .done
   }
-  lastFix = Date()
 
   let executable = Bundle(url: bundle)?.executableURL?.path
     ?? bundle.appendingPathComponent("Contents/MacOS/Discord").path
   let running = pids(runningExecutable: executable)
   guard !running.isEmpty else {
     log("Discord has no pid, and no process runs \(executable)")
-    return
+    return .done
+  }
+  for pid in running {
+    guard let started = startTime(of: pid), Date().timeIntervalSince(started) <= maxProcessAge else {
+      log("Discord has no pid, but process \(pid) is older than \(Int(maxProcessAge))s or unreadable; leaving it")
+      return .done
+    }
   }
 
   log("Discord opened through its launcher with no pid; reopening \(bundle.path)")
+  recentFixes.append(Date())
   // A signal, not an Apple Event: an Apple Event would need an Automation
   // permission prompt for this agent.
   for pid in running { kill(pid, SIGTERM) }
@@ -82,9 +118,10 @@ func reopenDirectly(_ app: NSRunningApplication) {
   }
   guard pids(runningExecutable: executable).isEmpty else {
     log("Discord did not exit within 15s; leaving it")
-    return
+    return .done
   }
 
+  settleUntil = Date().addingTimeInterval(settleTime)
   let configuration = NSWorkspace.OpenConfiguration()
   configuration.activates = true
   NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { reopened, error in
@@ -94,15 +131,14 @@ func reopenDirectly(_ app: NSRunningApplication) {
       log("Reopened Discord with pid \(reopened?.processIdentifier ?? -1)")
     }
   }
+  return .done
 }
 
-/// The launcher hands off a second or two after the launch notification, so
-/// look for the pid-less Discord for a while before giving up.
+/// The launcher hands off a second or two after the launch notification, and
+/// Discord can restart itself through the launcher right after a reopen to
+/// apply an update. Keep looking for a pid-less Discord for a minute.
 func watchForHandoff(attempt: Int = 0) {
-  if let app = discordWithoutPid() {
-    reopenDirectly(app)
-    return
-  }
+  if let app = discordWithoutPid(), reopenDirectly(app) == .done { return }
   guard attempt < 120 else { return }  // 60s
   DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { watchForHandoff(attempt: attempt + 1) }
 }
