@@ -1,5 +1,5 @@
 #!/bin/bash
-# When switching to a workspace assigned to an app (most letters, plus 1):
+# When switching to a lettered workspace:
 # - Move any windows of the assigned app from other workspaces here
 
 WORKSPACE="$AEROSPACE_FOCUSED_WORKSPACE"
@@ -22,8 +22,7 @@ case "$WORKSPACE" in
   r) APP="Reminders" ;;
   j) APP="Manet" ;;
   o) APP="Obsidian" ;;
-  1) APP="Discord" ;;
-  *) exit 0 ;;  # unmapped workspace
+  *) exit 0 ;;  # numeric or unmapped workspace
 esac
 
 # Find windows for this app on other workspaces and pull them here
