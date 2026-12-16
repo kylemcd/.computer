@@ -141,6 +141,14 @@ What it holds today:
 
 Version 2 no longer infers `persistent-workspaces` from the bindings; it defaults to `[]`, and empty workspaces then disappear. The config lists them explicitly instead, the same 26 that version 1 inferred. **When you add or remove an `alt-<key>` workspace binding, update `persistent-workspaces` too.**
 
+### AeroSpace: Discord and its launcher
+
+Discord goes to workspace `1` (an `[[on-window-detected]]` rule for `com.hnc.Discord`, plus `1) APP="Discord"` in `workspace-autolaunch.sh`).
+
+**AeroSpace cannot manage Discord when it starts through `/Applications/Discord.app`.** Since Discord 0.0.427 that bundle is a 17 MB launcher. It starts the real app from `~/Library/Application Support/discord/app-<version>/Discord.app`, and after that handoff macOS reports the app's pid as `-1` (`NSRunningApplication.processIdentifier`; `lsappinfo` shows no `pid =` line). AeroSpace reaches each app through its pid, so it never sees Discord: `aerospace list-apps` leaves it out, no rule runs, and its window stays on screen on every workspace. This happened both for a Raycast launch and for `open -a Discord`.
+
+Opening the real bundle directly (`open "$HOME/Library/Application Support/discord/app-0.0.427/Discord.app"`) gives a real pid, and the rule then works. To check a running Discord, compare `aerospace list-apps | grep -i discord` (empty means unmanaged) with `pgrep -fl 'Discord.app/Contents/MacOS/Discord$'`.
+
 ### AeroSpace: Zoom meeting layout
 
 The Zoom `[[on-window-detected]]` callback in `aerospace.toml` runs `home/.config/aerospace/zoom-meeting.sh` for every new Zoom window. Once a `Zoom Meeting` window exists, the script:
