@@ -1,6 +1,5 @@
 tap "anomalyco/tap"
 tap "oven-sh/bun"
-tap "withgraphite/tap"
 tap "wontaeyang/hrm"
 
 brew "agavra/tap/tuicr"
